@@ -1,0 +1,26 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.pzlab.dualappinstaller",
+      "sha256_cert_fingerprints": [
+        "CF:86:42:19:37:DA:B5:52:6A:5D:9D:74:CE:03:1E:4A:A5:CD:F6:89:9D:54:12:B0:6A:7A:59:76:23:F9:A3:54"
+      ]
+    }
+  },
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.pzs.photoframe",
+      "sha256_cert_fingerprints": [
+        "4E:DE:96:B3:77:3F:1D:26:11:EC:22:7B:03:14:C2:DC:72:BF:1A:1D:3F:E8:DD:B2:57:20:22:71:21:4B:27:77"
+      ]
+    }
+  }
+]
