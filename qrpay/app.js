@@ -292,6 +292,7 @@
 
   function setQrButtons(enabled) {
     $('btn-poster').disabled = !enabled;
+    $('btn-image-preview').disabled = !enabled;
     $('btn-copy-link').disabled = !enabled;
     $('btn-preview').disabled = !enabled;
   }
@@ -360,7 +361,7 @@
   function renderSaved() {
     var ul = $('saved-list');
     if (!saved.length) {
-      ul.innerHTML = '<li class="saved-empty">아직 저장한 계좌가 없어요. 위에서 입력한 뒤 ‘현재 계좌 저장’을 눌러 보세요.</li>';
+      ul.innerHTML = '<li class="saved-empty">아직 저장한 계좌가 없어요. 위에서 입력한 뒤 <span class="nobreak">‘현재 계좌 저장’</span>을 눌러 보세요.</li>';
       return;
     }
     ul.innerHTML = saved.map(function (s, i) {
@@ -585,6 +586,35 @@
     }
   }
 
+  // ---------- 포스터 이미지 미리보기 모달 ----------
+  var posterModalLastFocus = null;
+
+  function openPosterModal() {
+    var c = renderPoster();
+    if (!c) {
+      toast('미리보기를 만들 수 없어요');
+      return;
+    }
+    var img = $('poster-preview-img');
+    img.src = c.toDataURL('image/png');
+    posterModalLastFocus = document.activeElement;
+    $('poster-modal').hidden = false;
+    document.body.style.overflow = 'hidden';
+    setTimeout(function () { try { $('btn-poster-close').focus(); } catch (e) {} }, 40);
+  }
+
+  function closePosterModal() {
+    var modal = $('poster-modal');
+    if (!modal || modal.hidden) return;
+    modal.hidden = true;
+    $('poster-preview-img').removeAttribute('src');
+    if ($('bank-modal').hidden) document.body.style.overflow = '';
+    if (posterModalLastFocus && posterModalLastFocus.focus) {
+      try { posterModalLastFocus.focus(); } catch (e) {}
+    }
+    posterModalLastFocus = null;
+  }
+
   // ============================================================
   //  송금 화면
   // ============================================================
@@ -788,6 +818,7 @@
   }
 
   function route() {
+    if (!$('poster-modal').hidden) closePosterModal();
     window.scrollTo(0, 0);
     if (location.hash && location.hash.length > 1) {
       showView('pay');
@@ -815,7 +846,9 @@
       if (ev.target && ev.target.getAttribute('data-close')) closeBankModal();
     });
     document.addEventListener('keydown', function (ev) {
-      if (ev.key === 'Escape' && !$('bank-modal').hidden) closeBankModal();
+      if (ev.key !== 'Escape') return;
+      if (!$('poster-modal').hidden) closePosterModal();
+      else if (!$('bank-modal').hidden) closeBankModal();
     });
     $('bank-search').addEventListener('input', function (ev) {
       renderBankList(ev.target.value);
@@ -863,6 +896,13 @@
     });
 
     $('btn-poster').addEventListener('click', downloadPoster);
+    $('btn-image-preview').addEventListener('click', openPosterModal);
+    $('btn-poster-save').addEventListener('click', downloadPoster);
+    $('btn-poster-close').addEventListener('click', closePosterModal);
+    $('poster-modal-close-x').addEventListener('click', closePosterModal);
+    $('poster-modal').addEventListener('click', function (ev) {
+      if (ev.target && ev.target.getAttribute('data-close')) closePosterModal();
+    });
     $('btn-copy-link').addEventListener('click', function () {
       if (!currentUrl) return;
       copyText(currentUrl);
