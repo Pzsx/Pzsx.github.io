@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#f2f5f9">
+<title>QR 송금 · Pz Lab</title>
+<meta name="description" content="계좌번호를 QR 코드로 바꿔 빠르게 전달하는 송금 안내 페이지. 계좌번호는 서버로 전송되지 않습니다.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ========== A. QR 생성기 화면 ========== -->
+<section id="view-generator" class="view" hidden>
+  <header class="topbar container">
+    <a class="brand" href="./" aria-label="QR 송금 홈">
+      <span class="brand-mark">Pz</span>
+      <span class="brand-text"><strong>QR 송금</strong><small>Pz Lab</small></span>
+    </a>
+    <span class="pill">무료 · 설치 없음</span>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <h1>계좌번호, QR로<br>간편하게 전달하세요</h1>
+      <p>받는 분이 카메라로 스캔하면 계좌번호가 복사되고, 송금 앱이 바로 열려요.</p>
+    </section>
+
+    <div class="gen-layout">
+      <div class="col-form">
+        <div class="card form-card">
+          <h2 class="card-title">계좌 정보 입력</h2>
+
+          <div class="field">
+            <label for="bank-select-btn">은행</label>
+            <button type="button" id="bank-select-btn" class="select-btn" aria-haspopup="dialog" aria-expanded="false">
+              <span id="bank-selected" class="select-value placeholder">은행을 선택하세요</span>
+              <svg class="chev" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M5.5 7.75 10 12.25l4.5-4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+          </div>
+
+          <div class="field">
+            <label for="inp-account">계좌번호</label>
+            <input id="inp-account" type="text" inputmode="numeric" autocomplete="off" maxlength="24"
+                   placeholder="숫자만 입력 (하이픈은 자동 정리)">
+          </div>
+
+          <div class="field">
+            <label for="inp-holder">예금주</label>
+            <input id="inp-holder" type="text" maxlength="20" autocomplete="off" placeholder="예: 홍길동">
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="inp-amount">금액 <span class="opt">선택</span></label>
+              <input id="inp-amount" type="text" inputmode="numeric" autocomplete="off" placeholder="예: 50000">
+            </div>
+            <div class="field">
+              <label for="inp-memo">메모 · 가게명 <span class="opt">선택</span></label>
+              <input id="inp-memo" type="text" maxlength="30" autocomplete="off" placeholder="예: 카페 결제">
+            </div>
+          </div>
+        </div>
+
+        <div class="card saved-card">
+          <div class="row-between">
+            <h2 class="card-title">내 계좌</h2>
+            <button type="button" id="btn-save-account" class="btn btn-ghost btn-sm">현재 계좌 저장</button>
+          </div>
+          <ul id="saved-list" class="saved-list"></ul>
+          <p class="hint">저장한 계좌는 이 기기 브라우저(localStorage)에만 보관되며, 서버로 전송되지 않아요.</p>
+        </div>
+      </div>
+
+      <div class="col-preview">
+        <div class="card preview-card">
+          <div id="qr-stage" class="qr-stage">
+            <canvas id="qr-canvas" width="280" height="280" hidden aria-label="계좌 QR 코드"></canvas>
+            <div id="qr-empty" class="qr-empty">은행과 계좌번호를 입력하면<br>QR 코드가 만들어져요</div>
+          </div>
+          <div id="preview-meta" class="preview-meta" hidden></div>
+          <p id="qr-err" class="err-text" hidden></p>
+          <div class="preview-actions">
+            <button type="button" id="btn-poster" class="btn btn-primary btn-full" disabled>포스터 PNG 저장</button>
+            <div class="btn-row">
+              <button type="button" id="btn-copy-link" class="btn btn-secondary" disabled>송금 링크 복사</button>
+              <button type="button" id="btn-preview" class="btn btn-secondary" disabled>스캔 화면 미리보기</button>
+            </div>
+          </div>
+          <p class="hint center">QR 안의 주소는 <code>#해시</code> 방식이라 계좌번호가 서버로 전송되지 않아요.</p>
+        </div>
+      </div>
+    </div>
+
+    <div id="ad-generator" class="ad-slot" hidden></div>
+
+    <footer class="footer">
+      Pz Lab · QR 송금 · <a href="https://pzsx.github.io">pzsx.github.io</a>
+    </footer>
+  </main>
+</section>
+
+<!-- ========== B. 스캔 결과 / 송금 화면 ========== -->
+<section id="view-pay" class="view" hidden>
+  <header class="topbar container container-narrow">
+    <a class="brand" href="./" aria-label="QR 송금 홈">
+      <span class="brand-mark">Pz</span>
+      <span class="brand-text"><strong>QR 송금</strong><small>Pz Lab</small></span>
+    </a>
+    <span class="pill pill-soft">계좌번호 수신</span>
+  </header>
+
+  <main class="container container-narrow pay-wrap">
+    <div id="pay-error" class="card error-card" hidden>
+      <h2>QR 정보를 읽을 수 없어요</h2>
+      <p>주소가 올바르지 않거나 손상된 링크예요.</p>
+      <a class="btn btn-primary" href="./">계좌 QR 만들기</a>
+    </div>
+
+    <div id="pay-content" hidden>
+      <section class="card pay-card">
+        <div class="pay-bank">
+          <span id="pay-badge" class="badge badge-lg"></span>
+          <span id="pay-bank-name"></span>
+        </div>
+        <div id="pay-amount-wrap" class="pay-amount" hidden>
+          <span class="won">₩</span><span id="pay-amount"></span>
+        </div>
+        <div id="pay-holder" class="pay-holder"></div>
+        <div class="pay-account-box">
+          <div class="pay-account-label">계좌번호</div>
+          <div id="pay-account" class="pay-account"></div>
+        </div>
+        <div id="pay-memo-wrap" class="pay-memo" hidden></div>
+        <div class="copy-row">
+          <button type="button" id="btn-copy-account" class="btn btn-primary btn-full">계좌번호 복사</button>
+          <button type="button" id="btn-copy-bank-account" class="btn btn-secondary btn-full">은행 + 계좌 복사</button>
+        </div>
+      </section>
+
+      <section class="card apps-card">
+        <div class="row-between">
+          <h2 class="card-title">송금 앱으로 바로 열기</h2>
+          <span class="hint-inline">누르면 계좌번호 자동 복사</span>
+        </div>
+        <p id="platform-hint" class="hint"></p>
+        <div id="app-grid" class="app-grid"></div>
+        <button type="button" id="btn-more-apps" class="btn btn-ghost btn-full more-btn" aria-expanded="false">다른 은행·앱 더보기</button>
+        <div id="launch-fallback" class="launch-fallback" hidden role="alert">
+          <strong id="fallback-title">앱이 열리지 않았어요</strong>
+          <p id="fallback-msg">계좌번호는 복사돼 있습니다. 송금 앱에 붙여넣어 주세요.</p>
+          <button type="button" id="btn-fallback-close" class="btn btn-sm">확인</button>
+        </div>
+      </section>
+
+      <div id="ad-pay" class="ad-slot" hidden></div>
+
+      <footer class="footer">
+        <a class="link-cta" href="./">나도 계좌 QR 만들기 →</a>
+        <p>계좌번호는 이 페이지에 저장되지 않고 브라우저 안에서만 처리돼요. · Pz Lab</p>
+      </footer>
+    </div>
+  </main>
+</section>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<!-- ========== 은행 선택 모달 ========== -->
+<div id="bank-modal" class="modal" hidden>
+  <div class="modal-backdrop" data-close="1"></div>
+  <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="bank-modal-title">
+    <div class="modal-head">
+      <h2 id="bank-modal-title">은행 선택</h2>
+      <button type="button" class="icon-btn" id="bank-modal-close" aria-label="닫기">✕</button>
+    </div>
+    <div class="search-wrap">
+      <input id="bank-search" type="search" placeholder="은행 이름 · 별칭 · 코드 검색 (예: 카카오, 090)" autocomplete="off" enterkeyhint="search">
+    </div>
+    <ul id="bank-list" class="bank-list" role="listbox" aria-label="은행 목록"></ul>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script src="banks.js"></script>
+<script src="qrcode.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
