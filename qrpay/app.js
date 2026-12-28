@@ -713,6 +713,36 @@
       (amount ? '&amount=' + encodeURIComponent(amount) : '');
   }
 
+  // 플랫폼별 앱 실행 방법 계산 — 실제 발사와 분리해 둔 순수 함수
+  function resolveLaunch(key, plat, p) {
+    var e = ENTRY_BY_KEY[key];
+    if (!e || !p) return null;
+    var name = e.name;
+    if (plat === 'ios') {
+      if (e.prefill) return { type: 'prefill', url: tossUrl(p.account, p.amount), name: name };
+      if (!e.iosScheme) {
+        return {
+          type: 'fallback',
+          title: name + ' 앱은 아이폰에서 자동 실행을 지원하지 않아요',
+          msg: '계좌번호는 복사돼 있습니다. 앱에서 붙여넣어 주세요.'
+        };
+      }
+      return { type: 'scheme', url: e.iosScheme, name: name };
+    }
+    if (plat === 'android') {
+      if (e.prefill) return { type: 'prefill', url: tossUrl(p.account, p.amount), name: name };
+      if (!e.androidScheme) {
+        return {
+          type: 'fallback',
+          title: name + ' 앱 자동 실행을 지원하지 않아요',
+          msg: '계좌번호는 복사돼 있습니다. 앱에서 붙여넣어 주세요.'
+        };
+      }
+      return { type: 'scheme', url: buildIntent(e.androidScheme, e.androidPackage), name: name };
+    }
+    return { type: 'copy' };
+  }
+
   function onAppButtonClick(key) {
     var e = ENTRY_BY_KEY[key];
     if (!e || !pay) return;
@@ -721,41 +751,29 @@
 
     var p = pay;
     var plat = platform();
-    var account = p.account;
     var name = e.name;
 
     // 1) 먼저 계좌번호를 클립보드에 자동 복사
-    copyText(account);
+    copyText(p.account);
 
     // 2) 송금 앱 실행
-    if (plat === 'ios') {
-      if (e.prefill) {
-        toast('계좌번호 복사 완료 · ' + name + ' 여는 중…');
-        launchIOS(tossUrl(account, p.amount), function () {
-          showFallback('앱이 열리지 않았어요', '계좌번호는 복사돼 있습니다. 토스 앱에 붙여넣어 주세요.');
-        });
-      } else if (!e.iosScheme) {
-        toast('계좌번호를 복사했어요');
-        showFallback(name + ' 앱은 아이폰에서 자동 실행을 지원하지 않아요', '계좌번호는 복사돼 있습니다. 앱에서 붙여넣어 주세요.');
-      } else {
-        toast('계좌번호 복사 완료 · ' + name + ' 여는 중…');
-        launchIOS(e.iosScheme, function () {
-          showFallback('앱이 열리지 않았어요', '계좌번호는 복사돼 있습니다. 송금 앱에 붙여넣어 주세요.');
-        });
-      }
-    } else if (plat === 'android') {
-      if (e.prefill) {
-        toast('계좌번호 복사 완료 · ' + name + ' 여는 중…');
-        location.href = tossUrl(account, p.amount);
-      } else if (!e.androidScheme) {
-        toast('계좌번호를 복사했어요');
-        showFallback(name + ' 앱 자동 실행을 지원하지 않아요', '계좌번호는 복사돼 있습니다. 앱에서 붙여넣어 주세요.');
-      } else {
-        toast('계좌번호 복사 완료 · ' + name + ' 여는 중…');
-        location.href = buildIntent(e.androidScheme, e.androidPackage);
-      }
-    } else {
+    if (plat === 'desktop') {
       toast('계좌번호를 복사했어요. 휴대폰에서 송금 앱이 열려요.');
+    } else {
+      var act = resolveLaunch(key, plat, p);
+      if (!act || act.type === 'fallback') {
+        toast('계좌번호를 복사했어요');
+        if (act) showFallback(act.title, act.msg);
+      } else {
+        toast('계좌번호 복사 완료 · ' + name + ' 여는 중…');
+        if (plat === 'ios') {
+          launchIOS(act.url, function () {
+            showFallback('앱이 열리지 않았어요', '계좌번호는 복사돼 있습니다. ' + name + ' 앱에 붙여넣어 주세요.');
+          });
+        } else {
+          location.href = act.url;
+        }
+      }
     }
 
     renderAppGrid();
@@ -890,6 +908,14 @@
     route();
     window.addEventListener('hashchange', route);
   }
+
+  // 테스트·디버깅용 공개 API (DOM 상태와 무관한 순수 함수)
+  window.QRPayApp = {
+    resolveLaunch: resolveLaunch,
+    buildHash: buildHash,
+    parseHash: parseHash,
+    platform: platform
+  };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
