@@ -593,6 +593,7 @@
 
   // ---------- 미니 3×5cm PNG (아크릴 명찰·키링 인쇄용) ----------
   var MINI_W = 900, MINI_H = 1500;
+  var MINI_SCALE = 0.9; // 콘텐츠 전체(제목·QR·계좌번호·은행/예금주·간격)를 중심 기준 90%로 축소해 여백 확보
 
   // 글자를 maxWidth 안에 들어오게 줄이고, 최소 크기에서도 넘치면 말줄임
   function fitFont(ctx, text, maxWidth, startSize, minSize, weight, family) {
@@ -622,6 +623,8 @@
     var CONTENT_W = W - PAD_X * 2;
     var INK = '#111111';
     var QUIET = 4;                         // QR 조용한 여백(모둘 수)
+    var S = MINI_SCALE;
+    function sc(v) { return Math.round(v * S); }
 
     var c = document.createElement('canvas');
     c.width = W; c.height = H;
@@ -632,18 +635,19 @@
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, W, H);
 
-    // QR: 정수 픽셀 모둘로 그려 인쇄에서도 계단 없이 또렷하게
-    var cell = Math.max(4, Math.floor(630 / (qr.size + QUIET * 2)));
+    // QR: 90% 스케일 기준에 가장 가까운 정수 픽셀 모둘로 그려 인쇄에서도 계단 없이 또렷하게
+    var QR_TARGET = sc(630);
+    var cell = Math.max(4, Math.round(QR_TARGET / (qr.size + QUIET * 2)));
     while (cell > 4 && cell * (qr.size + QUIET * 2) > CONTENT_W) cell--;
     var qrBox = cell * (qr.size + QUIET * 2);
     var qrInner = cell * qr.size;
 
     var bankLine = d.bank.name + (d.holder ? ' ' + d.holder : '');
-    var titleFit = d.memo ? fitFont(ctx, d.memo, CONTENT_W, 96, 48, '700', FONT) : null;
-    var accFit = fitFont(ctx, d.account, CONTENT_W, 84, 46, '600', MONO);
-    var bankFit = fitFont(ctx, bankLine, CONTENT_W, 66, 36, '600', FONT);
+    var titleFit = d.memo ? fitFont(ctx, d.memo, CONTENT_W, sc(96), sc(48), '700', FONT) : null;
+    var accFit = fitFont(ctx, d.account, CONTENT_W, sc(84), sc(46), '600', MONO);
+    var bankFit = fitFont(ctx, bankLine, CONTENT_W, sc(66), sc(36), '600', FONT);
 
-    var gapTitleQr = 44, gapQrAcc = 72, gapAccBank = 30;
+    var gapTitleQr = sc(44), gapQrAcc = sc(72), gapAccBank = sc(30);
     var blockH = (titleFit ? titleFit.size + gapTitleQr : 0) + qrBox + gapQrAcc + accFit.size + gapAccBank + bankFit.size;
     var areaH = H - SAFE_TOP - SAFE_BOTTOM;
     var y = SAFE_TOP + Math.max(0, Math.round((areaH - blockH) / 2));
