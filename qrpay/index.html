@@ -86,6 +86,7 @@
           <p id="qr-err" class="err-text" hidden></p>
           <div class="preview-actions">
             <button type="button" id="btn-poster" class="btn btn-primary btn-full" disabled>포스터 PNG 저장</button>
+            <button type="button" id="btn-mini" class="btn btn-mini btn-full" disabled>미니 3×5cm PNG 저장</button>
             <div class="btn-row">
               <button type="button" id="btn-image-preview" class="btn btn-secondary" disabled>이미지 미리보기</button>
               <button type="button" id="btn-copy-link" class="btn btn-secondary" disabled>링크 복사</button>
@@ -177,6 +178,10 @@
     <div class="modal-head">
       <h2 id="poster-modal-title">포스터 미리보기</h2>
       <button type="button" class="icon-btn" id="poster-modal-close-x" aria-label="닫기">✕</button>
+    </div>
+    <div id="format-tabs" class="format-tabs" role="tablist" aria-label="이미지 종류">
+      <button type="button" class="format-tab" id="tab-poster" role="tab" aria-selected="true" data-format="poster">포스터 (4:5)</button>
+      <button type="button" class="format-tab" id="tab-mini" role="tab" aria-selected="false" data-format="mini">미니 (3×5cm)</button>
     </div>
     <div class="poster-preview-wrap">
       <img id="poster-preview-img" class="poster-preview-img" alt="계좌 QR 포스터 미리보기">

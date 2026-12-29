@@ -292,6 +292,7 @@
 
   function setQrButtons(enabled) {
     $('btn-poster').disabled = !enabled;
+    $('btn-mini').disabled = !enabled;
     $('btn-image-preview').disabled = !enabled;
     $('btn-copy-link').disabled = !enabled;
     $('btn-preview').disabled = !enabled;
@@ -561,11 +562,7 @@
     return c;
   }
 
-  function downloadPoster() {
-    var c = renderPoster();
-    if (!c) return;
-    var d = currentData();
-    var name = 'qrpay_' + (d.bank.copyName || 'bank') + '_' + d.account.slice(-4) + '.png';
+  function saveCanvasPng(c, name, okMsg) {
     if (c.toBlob) {
       c.toBlob(function (blob) {
         if (!blob) { toast('이미지를 저장하지 못했어요'); return; }
@@ -575,32 +572,170 @@
         document.body.appendChild(a);
         a.click();
         setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
-        toast('포스터 PNG를 저장했어요');
+        toast(okMsg);
       }, 'image/png');
     } else {
       var a2 = document.createElement('a');
       a2.href = c.toDataURL('image/png');
       a2.download = name;
       a2.click();
-      toast('포스터 PNG를 저장했어요');
+      toast(okMsg);
     }
   }
 
-  // ---------- 포스터 이미지 미리보기 모달 ----------
-  var posterModalLastFocus = null;
-
-  function openPosterModal() {
+  function downloadPoster() {
     var c = renderPoster();
+    if (!c) return;
+    var d = currentData();
+    var name = 'qrpay_' + (d.bank.copyName || 'bank') + '_' + d.account.slice(-4) + '.png';
+    saveCanvasPng(c, name, '포스터 PNG를 저장했어요');
+  }
+
+  // ---------- 미니 3×5cm PNG (아크릴 명찰·키링 인쇄용) ----------
+  var MINI_W = 900, MINI_H = 1500;
+
+  // 글자를 maxWidth 안에 들어오게 줄이고, 최소 크기에서도 넘치면 말줄임
+  function fitFont(ctx, text, maxWidth, startSize, minSize, weight, family) {
+    var size = startSize;
+    ctx.font = weight + ' ' + size + 'px ' + family;
+    while (size > minSize && ctx.measureText(text).width > maxWidth) {
+      size -= 2;
+      ctx.font = weight + ' ' + size + 'px ' + family;
+    }
+    var t = text;
+    if (ctx.measureText(t).width > maxWidth) {
+      while (t.length > 1 && ctx.measureText(t + '…').width > maxWidth) t = t.slice(0, -1);
+      t += '…';
+    }
+    return { size: size, text: t };
+  }
+
+  function renderMini() {
+    var d = currentData();
+    if (!d.bank || !d.account || !currentUrl) return null;
+    var qr = window.QRPayQR.make(currentUrl);
+    if (!qr) return null;
+
+    var W = MINI_W, H = MINI_H;
+    var PAD_X = 84;                        // 좌우 9.3% — 3cm 인쇄 기준 약 2.8mm
+    var SAFE_TOP = 150, SAFE_BOTTOM = 150; // 위아래 5mm — 아크릴 베벨 대비
+    var CONTENT_W = W - PAD_X * 2;
+    var INK = '#111111';
+    var QUIET = 4;                         // QR 조용한 여백(모둘 수)
+
+    var c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    var ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
+    // 흰 바탕
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, W, H);
+
+    // QR: 정수 픽셀 모둘로 그려 인쇄에서도 계단 없이 또렷하게
+    var cell = Math.max(4, Math.floor(630 / (qr.size + QUIET * 2)));
+    while (cell > 4 && cell * (qr.size + QUIET * 2) > CONTENT_W) cell--;
+    var qrBox = cell * (qr.size + QUIET * 2);
+    var qrInner = cell * qr.size;
+
+    var bankLine = d.bank.name + (d.holder ? ' ' + d.holder : '');
+    var titleFit = d.memo ? fitFont(ctx, d.memo, CONTENT_W, 96, 48, '700', FONT) : null;
+    var accFit = fitFont(ctx, d.account, CONTENT_W, 84, 46, '600', MONO);
+    var bankFit = fitFont(ctx, bankLine, CONTENT_W, 66, 36, '600', FONT);
+
+    var gapTitleQr = 44, gapQrAcc = 72, gapAccBank = 30;
+    var blockH = (titleFit ? titleFit.size + gapTitleQr : 0) + qrBox + gapQrAcc + accFit.size + gapAccBank + bankFit.size;
+    var areaH = H - SAFE_TOP - SAFE_BOTTOM;
+    var y = SAFE_TOP + Math.max(0, Math.round((areaH - blockH) / 2));
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = INK;
+
+    // 1) 제목 (메모)
+    if (titleFit) {
+      ctx.font = '700 ' + titleFit.size + 'px ' + FONT;
+      ctx.fillText(titleFit.text, W / 2, y + titleFit.size / 2);
+      y += titleFit.size + gapTitleQr;
+    }
+
+    // 2) QR 코드 (조용한 여백 포함 가운데 정렬)
+    var qx = Math.round((W - qrInner) / 2);
+    var qy = y + QUIET * cell;
+    for (var row = 0; row < qr.size; row++) {
+      var col = 0;
+      while (col < qr.size) {
+        if (qr.modules[row][col]) {
+          var start = col;
+          while (col < qr.size && qr.modules[row][col]) col++;
+          ctx.fillRect(qx + start * cell, qy + row * cell, (col - start) * cell, cell);
+        } else {
+          col++;
+        }
+      }
+    }
+    y += qrBox + gapQrAcc;
+
+    // 3) 계좌번호
+    ctx.font = '600 ' + accFit.size + 'px ' + MONO;
+    ctx.fillText(accFit.text, W / 2, y + accFit.size / 2);
+    y += accFit.size + gapAccBank;
+
+    // 4) 은행 + 예금주
+    ctx.font = '600 ' + bankFit.size + 'px ' + FONT;
+    ctx.fillText(bankFit.text, W / 2, y + bankFit.size / 2);
+
+    return c;
+  }
+
+  function downloadMini() {
+    var c = renderMini();
+    if (!c) { toast('미니 이미지를 만들 수 없어요'); return; }
+    var d = currentData();
+    var name = 'qrpay-mini-3x5-' + (d.bank.copyName || 'bank') + '-' + d.account.slice(-4) + '.png';
+    name = name.replace(/[\\/:*?"<>|\s]+/g, '-');
+    saveCanvasPng(c, name, '미니 3×5cm PNG를 저장했어요');
+  }
+
+  // ---------- 이미지 미리보기 모달 (포스터 4:5 · 미니 3×5cm) ----------
+  var posterModalLastFocus = null;
+  var previewFormat = 'poster';
+
+  function renderPreviewCanvas(fmt) {
+    return fmt === 'mini' ? renderMini() : renderPoster();
+  }
+
+  function setPreviewFormat(fmt) {
+    var active = fmt === 'mini' ? 'mini' : 'poster';
+    var c = renderPreviewCanvas(active);
     if (!c) {
       toast('미리보기를 만들 수 없어요');
-      return;
+      return false;
     }
+    previewFormat = active;
+    var tabs = document.querySelectorAll('.format-tab');
+    for (var i = 0; i < tabs.length; i++) {
+      var on = tabs[i].getAttribute('data-format') === active;
+      tabs[i].setAttribute('aria-selected', on ? 'true' : 'false');
+    }
+    $('poster-modal-title').textContent = active === 'mini' ? '미니 3×5cm 미리보기' : '포스터 미리보기';
     var img = $('poster-preview-img');
+    img.alt = active === 'mini' ? '계좌 QR 미니 3×5cm 미리보기' : '계좌 QR 포스터 미리보기';
     img.src = c.toDataURL('image/png');
+    return true;
+  }
+
+  function openPosterModal() {
+    if (!setPreviewFormat('poster')) return;
     posterModalLastFocus = document.activeElement;
     $('poster-modal').hidden = false;
     document.body.style.overflow = 'hidden';
     setTimeout(function () { try { $('btn-poster-close').focus(); } catch (e) {} }, 40);
+  }
+
+  function downloadPreview() {
+    if (previewFormat === 'mini') downloadMini();
+    else downloadPoster();
   }
 
   function closePosterModal() {
@@ -896,10 +1031,16 @@
     });
 
     $('btn-poster').addEventListener('click', downloadPoster);
+    $('btn-mini').addEventListener('click', downloadMini);
     $('btn-image-preview').addEventListener('click', openPosterModal);
-    $('btn-poster-save').addEventListener('click', downloadPoster);
+    $('btn-poster-save').addEventListener('click', downloadPreview);
     $('btn-poster-close').addEventListener('click', closePosterModal);
     $('poster-modal-close-x').addEventListener('click', closePosterModal);
+    $('format-tabs').addEventListener('click', function (ev) {
+      var tab = ev.target.closest ? ev.target.closest('.format-tab') : null;
+      if (!tab) return;
+      setPreviewFormat(tab.getAttribute('data-format'));
+    });
     $('poster-modal').addEventListener('click', function (ev) {
       if (ev.target && ev.target.getAttribute('data-close')) closePosterModal();
     });
@@ -954,7 +1095,9 @@
     resolveLaunch: resolveLaunch,
     buildHash: buildHash,
     parseHash: parseHash,
-    platform: platform
+    platform: platform,
+    renderPoster: renderPoster,
+    renderMini: renderMini
   };
 
   if (document.readyState === 'loading') {
